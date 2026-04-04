@@ -35,6 +35,8 @@ class PetData(BaseModel):
     innate_skills: str = Field(default="[]")
     bloodline_skill: str = Field(default="[]")
     extended_skills: str = Field(default="[]")
+    evolution_chain: str = Field(default="[]")
+    is_final_form: bool = True
 
 
 class DatabasePipeline:

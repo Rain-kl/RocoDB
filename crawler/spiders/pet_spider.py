@@ -91,13 +91,16 @@ class PetSpider(scrapy.Spider):
                 stats[field_name] = stat_value
 
         primary_attrs = self._extract_primary_attrs(response)
+        evolution_chain = self._extract_evolution_chain(response)
+        pet_name = id_match.group(2).strip()
+        is_final_form = not evolution_chain or evolution_chain[-1] == pet_name
         innate_skill_names = self._extract_skill_names(response, "精灵技能")
         bloodline_skill_names = self._extract_skill_names(response, "血脉技能")
         extended_skill_names = self._extract_skill_names(response, "可学技能石")
 
         item = PetItem(
             id=int(id_match.group(1)),
-            name=id_match.group(2).strip(),
+            name=pet_name,
             primary_attrs=dumps_json(primary_attrs),
             race_total=self._parse_int(
                 self._first_text(
@@ -116,6 +119,8 @@ class PetSpider(scrapy.Spider):
             innate_skills=dumps_json(self._resolve_skill_ids(innate_skill_names)),
             bloodline_skill=dumps_json(self._resolve_skill_ids(bloodline_skill_names)),
             extended_skills=dumps_json(self._resolve_skill_ids(extended_skill_names)),
+            evolution_chain=dumps_json(evolution_chain),
+            is_final_form=is_final_form,
         )
         if not self._logged_first_detail:
             logger.info("第一个精灵详情: {}", dict(item))
@@ -142,6 +147,16 @@ class PetSpider(scrapy.Spider):
             if attr not in deduped_attrs:
                 deduped_attrs.append(attr)
         return deduped_attrs
+
+    def _extract_evolution_chain(self, response: scrapy.http.Response) -> list[str]:
+        evolution_names = self._normalize_text_list(
+            response.xpath('//div[contains(@class, "rocom_spirit_evolution_box")]//a/@title').getall()
+        )
+        deduped_names: list[str] = []
+        for name in evolution_names:
+            if name not in deduped_names:
+                deduped_names.append(name)
+        return deduped_names
 
     def _resolve_skill_ids(self, skill_names: list[str]) -> list[int]:
         resolved_skill_ids: list[int] = []

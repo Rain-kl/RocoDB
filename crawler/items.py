@@ -25,3 +25,5 @@ class PetItem(scrapy.Item):
     innate_skills = scrapy.Field()
     bloodline_skill = scrapy.Field()
     extended_skills = scrapy.Field()
+    evolution_chain = scrapy.Field()
+    is_final_form = scrapy.Field()

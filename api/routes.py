@@ -42,6 +42,8 @@ def _serialize_pet(pet: Pet) -> PetResponse:
         innate_skills=_loads_json_list(pet.innate_skills),
         bloodline_skill=_loads_json_list(pet.bloodline_skill),
         extended_skills=_loads_json_list(pet.extended_skills),
+        evolution_chain=_loads_json_list(pet.evolution_chain),
+        is_final_form=pet.is_final_form,
     )
 
 

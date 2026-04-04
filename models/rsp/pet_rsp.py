@@ -18,3 +18,5 @@ class PetResponse(BaseModel):
     innate_skills: list[int]
     bloodline_skill: list[int]
     extended_skills: list[int]
+    evolution_chain: list[str]
+    is_final_form: bool

@@ -82,7 +82,25 @@ def _build_engine(db_path: Path) -> Engine:
     _DB_DIR.mkdir(exist_ok=True)
     engine = create_engine(f"sqlite:///{db_path}", echo=False)
     Base.metadata.create_all(engine)
+    _ensure_schema(engine)
     return engine
+
+
+def _ensure_schema(engine: Engine) -> None:
+    """为旧版 SQLite 数据库补齐新增列。"""
+    with engine.begin() as connection:
+        pet_columns = {
+            row[1]
+            for row in connection.exec_driver_sql("PRAGMA table_info(pets)").fetchall()
+        }
+        if "evolution_chain" not in pet_columns:
+            connection.exec_driver_sql(
+                "ALTER TABLE pets ADD COLUMN evolution_chain VARCHAR NOT NULL DEFAULT '[]'"
+            )
+        if "is_final_form" not in pet_columns:
+            connection.exec_driver_sql(
+                "ALTER TABLE pets ADD COLUMN is_final_form BOOLEAN NOT NULL DEFAULT 1"
+            )
 
 
 def get_session_factory(database: str, *, must_exist: bool = True) -> sessionmaker[Session]:

@@ -24,6 +24,8 @@ class Pet(Base):
     innate_skills: Mapped[str] = mapped_column(default="[]")  # 固有技能 ID JSON 数组
     bloodline_skill: Mapped[str] = mapped_column(default="[]")  # 血脉技能 ID JSON 数组
     extended_skills: Mapped[str] = mapped_column(default="[]")  # 可学技能石 ID JSON 数组
+    evolution_chain: Mapped[str] = mapped_column(default="[]")  # 进化链名称 JSON 数组
+    is_final_form: Mapped[bool] = mapped_column(default=True)  # 是否为最终形态
 
     def __repr__(self) -> str:
         return f"<Pet id={self.id} name={self.name!r}>"
