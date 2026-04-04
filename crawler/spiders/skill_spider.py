@@ -34,20 +34,24 @@ class SkillSpider(scrapy.Spider):
             yield response.follow(skill_entry["url"], callback=self.parse_detail)
 
     def parse_detail(self, response: scrapy.http.Response):
-        skill = response.xpath('//div[@class="rocom_skill_template_box"]/div[@class="rocom_skill_template_rightBox"]')[0]
-        power_text = self._normalize_text_list(skill.xpath('.//div[@class="rocom_skill_template_skillPower"]//text()').getall())
+        skill = response.xpath(
+            '//div[@class="rocom_skill_template_box"]/div[@class="rocom_skill_template_rightBox"]')[0]
+        power_text = self._normalize_text_list(
+            skill.xpath('.//div[@class="rocom_skill_template_skillPower"]//text()').getall())
+
         item = SkillItem(
             name=self._first_text(skill.xpath('./div[@class="rocom_skill_template_skillName"]/text()').getall()),
             attribute=self._first_text(
                 skill.xpath('.//div[@class="rocom_skill_template_skillAttribute"]//text()').getall()
             ),
             cost=self._parse_int(
-                skill.xpath('.//div[@class="rocom_skill_template_skillConsume"]//text()[1]').get(default="")
+                skill.xpath('.//div[@class="rocom_skill_template_skillConsume"]//text()')[1].get()
             ),
             category=self._first_text(skill.xpath('.//div[@class="rocom_skill_template_skillSort"]//text()').getall()),
             power=self._parse_int(power_text[0] if power_text else ""),
             description="".join(
-                self._normalize_text_list(skill.xpath('.//div[@class="rocom_skill_template_skillEffect"]//text()').getall())
+                self._normalize_text_list(
+                    skill.xpath('.//div[@class="rocom_skill_template_skillEffect"]//text()').getall())
             ),
         )
         if not self._logged_first_detail:
@@ -66,5 +70,7 @@ class SkillSpider(scrapy.Spider):
 
     @staticmethod
     def _parse_int(value: str, default: int = -1) -> int:
+        if value == "-":
+            return 0
         match = re.search(r"-?\d+", value or "")
         return int(match.group()) if match else default

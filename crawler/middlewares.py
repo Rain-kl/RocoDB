@@ -1,12 +1,7 @@
-# Define here the models for your spider middleware
-#
-# See documentation in:
-# https://docs.scrapy.org/en/latest/topics/spider-middleware.html
+from __future__ import annotations
 
 from scrapy import signals
-
-# useful for handling different item types with a single interface
-from itemadapter import ItemAdapter
+from loguru import logger
 
 
 class CrawlerSpiderMiddleware:
@@ -98,3 +93,26 @@ class CrawlerDownloaderMiddleware:
 
     def spider_opened(self, spider):
         spider.logger.info("Spider opened: %s" % spider.name)
+
+
+class ProxyDownloaderMiddleware:
+    def __init__(self, proxy_url: str | None) -> None:
+        self.proxy_url = proxy_url.strip() if proxy_url else None
+
+    @classmethod
+    def from_crawler(cls, crawler):
+        proxy_url = crawler.settings.get("PROXY_URL")
+        middleware = cls(proxy_url)
+        crawler.signals.connect(middleware.spider_opened, signal=signals.spider_opened)
+        return middleware
+
+    def process_request(self, request, spider):
+        if self.proxy_url:
+            request.meta["proxy"] = self.proxy_url
+        return None
+
+    def spider_opened(self, spider):
+        if self.proxy_url:
+            logger.info("已启用代理: {}", self.proxy_url)
+        else:
+            logger.info("未配置代理，使用直连模式")

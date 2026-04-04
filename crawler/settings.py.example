@@ -31,6 +31,7 @@ RETRY_TIMES = 5
 RETRY_HTTP_CODES = [500, 502, 503, 504, 522, 524, 408, 429, 567]
 
 GAME_VERSION = "0.1.0"
+PROXY_URL = ""
 
 # Disable cookies (enabled by default)
 #COOKIES_ENABLED = False
@@ -52,9 +53,9 @@ GAME_VERSION = "0.1.0"
 
 # Enable or disable downloader middlewares
 # See https://docs.scrapy.org/en/latest/topics/downloader-middleware.html
-#DOWNLOADER_MIDDLEWARES = {
-#    "crawler.middlewares.CrawlerDownloaderMiddleware": 543,
-#}
+DOWNLOADER_MIDDLEWARES = {
+    "crawler.middlewares.ProxyDownloaderMiddleware": 540,
+}
 
 # Enable or disable extensions
 # See https://docs.scrapy.org/en/latest/topics/extensions.html
