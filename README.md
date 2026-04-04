@@ -50,7 +50,6 @@ RocoDB/
 | id              | INTEGER PK | 官方编号（非自增）           |
 | name            | TEXT       | 精灵名称                     |
 | primary_attrs   | JSON       | 主属性（可多种）             |
-| bloodline_attr  | TEXT       | 血脉属性（唯一）             |
 | race_total      | INTEGER    | 种族值总和                   |
 | hp              | INTEGER    | 生命                         |
 | attack          | INTEGER    | 物攻                         |
@@ -60,7 +59,7 @@ RocoDB/
 | speed           | INTEGER    | 速度                         |
 | trait           | TEXT       | 特性描述                     |
 | innate_skills   | JSON       | 固有技能（引用技能表 ID）    |
-| bloodline_skill | INTEGER FK | 血脉技能（引用技能表，唯一） |
+| bloodline_skill | JSON       | 可学习血脉技能（引用技能表 ID 列表） |
 | extended_skills | JSON       | 拓展技能（技能石学习）       |
 
 ### 技能表 (skills)

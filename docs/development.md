@@ -91,7 +91,6 @@ class Pet(Base):
     id: Mapped[int]              # 官方编号，主键非自增
     name: Mapped[str]            # 精灵名称
     primary_attrs: Mapped[str]   # 主属性 JSON
-    bloodline_attr: Mapped[str]  # 血脉属性
     race_total: Mapped[int]      # 种族值总和
     hp: Mapped[int]              # 生命
     attack: Mapped[int]          # 物攻
@@ -101,7 +100,7 @@ class Pet(Base):
     speed: Mapped[int]           # 速度
     trait: Mapped[str]           # 特性
     innate_skills: Mapped[str]   # 固有技能 JSON
-    bloodline_skill: Mapped[int] # 血脉技能 FK → skills.id
+    bloodline_skill: Mapped[str] # 可学习血脉技能 JSON
     extended_skills: Mapped[str] # 拓展技能 JSON
 ```
 

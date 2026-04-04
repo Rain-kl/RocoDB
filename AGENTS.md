@@ -43,12 +43,11 @@ RocoDB/
 - `id` INTEGER PK - 官方编号，非自增
 - `name` TEXT - 精灵名称
 - `primary_attrs` JSON - 主属性（可多值）
-- `bloodline_attr` TEXT - 血脉属性（单值）
 - `race_total` INTEGER - 种族值总和
 - `hp`, `attack`, `magic_attack`, `defense`, `magic_defense`, `speed` INTEGER - 六维数值
 - `trait` TEXT - 特性描述
 - `innate_skills` JSON - 固有技能 ID 列表
-- `bloodline_skill` INTEGER FK → skills.id - 血脉技能
+- `bloodline_skill` JSON - 可学习血脉技能 ID 列表
 - `extended_skills` JSON - 拓展技能 ID 列表
 
 ### skills (技能表)
@@ -116,3 +115,4 @@ uv run ruff check .
 3. **增量设计**: 表结构未来可能扩展，ORM 模型需保留扩展性
 4. **技能先行**: 采集时应先采集技能表，再采集精灵表（精灵表引用技能 ID）
 5. **请求礼貌**: 爬虫需设置合理的下载延迟，避免对数据源造成压力
+6. **血脉规则**: 血脉属性属于玩家可变更配置，不作为默认静态数据采集；仅采集精灵可学习的血脉技能列表
