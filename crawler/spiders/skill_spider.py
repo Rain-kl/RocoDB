@@ -34,24 +34,25 @@ class SkillSpider(scrapy.Spider):
             yield response.follow(skill_entry["url"], callback=self.parse_detail)
 
     def parse_detail(self, response: scrapy.http.Response):
-        skill = response.xpath(
-            '//div[@class="rocom_skill_template_box"]/div[@class="rocom_skill_template_rightBox"]')[0]
+        skill = response.xpath('//div[@class="rocom_skill_template_box"]/div[@class="rocom_skill_template_rightBox"]')[
+            0
+        ]
         power_text = self._normalize_text_list(
-            skill.xpath('.//div[@class="rocom_skill_template_skillPower"]//text()').getall())
+            skill.xpath('.//div[@class="rocom_skill_template_skillPower"]//text()').getall()
+        )
 
         item = SkillItem(
             name=self._first_text(skill.xpath('./div[@class="rocom_skill_template_skillName"]/text()').getall()),
             attribute=self._normalize_attribute(
                 self._first_text(skill.xpath('.//div[@class="rocom_skill_template_skillAttribute"]//text()').getall())
             ),
-            cost=self._parse_int(
-                skill.xpath('.//div[@class="rocom_skill_template_skillConsume"]//text()')[1].get()
-            ),
+            cost=self._parse_int(skill.xpath('.//div[@class="rocom_skill_template_skillConsume"]//text()')[1].get()),
             category=self._first_text(skill.xpath('.//div[@class="rocom_skill_template_skillSort"]//text()').getall()),
             power=self._parse_int(power_text[0] if power_text else ""),
             description="".join(
                 self._normalize_text_list(
-                    skill.xpath('.//div[@class="rocom_skill_template_skillEffect"]//text()').getall())
+                    skill.xpath('.//div[@class="rocom_skill_template_skillEffect"]//text()').getall()
+                )
             ),
         )
         if not self._logged_first_detail:

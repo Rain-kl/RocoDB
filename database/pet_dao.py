@@ -4,7 +4,7 @@ PetDAO - 精灵数据访问对象
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from database.base_dao import BaseDAO
 from models.pet import Pet
@@ -12,6 +12,22 @@ from models.pet import Pet
 
 class PetDAO(BaseDAO[Pet]):
     model = Pet
+
+    def _build_search_stmt(
+        self,
+        *,
+        name: str | None = None,
+        primary_attr: str | None = None,
+        min_race_total: int | None = None,
+    ):
+        stmt = select(Pet)
+        if name:
+            stmt = stmt.where(Pet.name.contains(name))
+        if primary_attr:
+            stmt = stmt.where(Pet.primary_attrs.contains(primary_attr))
+        if min_race_total is not None:
+            stmt = stmt.where(Pet.race_total >= min_race_total)
+        return stmt
 
     def get_by_name(self, name: str) -> Pet | None:
         """按精灵名称精确查询。"""
@@ -33,11 +49,25 @@ class PetDAO(BaseDAO[Pet]):
         :param primary_attr: 主属性包含匹配（JSON 字符串 contains）
         :param min_race_total: 种族值总和下限
         """
-        stmt = select(Pet)
-        if name:
-            stmt = stmt.where(Pet.name.contains(name))
-        if primary_attr:
-            stmt = stmt.where(Pet.primary_attrs.contains(primary_attr))
-        if min_race_total is not None:
-            stmt = stmt.where(Pet.race_total >= min_race_total)
+        stmt = self._build_search_stmt(
+            name=name,
+            primary_attr=primary_attr,
+            min_race_total=min_race_total,
+        )
         return list(self.session.scalars(stmt.offset(skip).limit(limit)))
+
+    def search_count(
+        self,
+        *,
+        name: str | None = None,
+        primary_attr: str | None = None,
+        min_race_total: int | None = None,
+    ) -> int:
+        """返回当前筛选条件下的记录总数。"""
+        stmt = self._build_search_stmt(
+            name=name,
+            primary_attr=primary_attr,
+            min_race_total=min_race_total,
+        )
+        count_stmt = select(func.count()).select_from(stmt.subquery())
+        return self.session.scalar(count_stmt) or 0

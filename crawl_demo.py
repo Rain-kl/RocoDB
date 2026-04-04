@@ -46,8 +46,8 @@ def _extract_skill_names(root: etree._Element, tab_title: str) -> list[str]:
 
 
 def _resolve_skill_ids(
-        skill_names: list[str],
-        skill_name_to_id: dict[str, int] | Callable[[str], int | None] | None,
+    skill_names: list[str],
+    skill_name_to_id: dict[str, int] | Callable[[str], int | None] | None,
 ) -> list[int]:
     if skill_name_to_id is None:
         return []
@@ -96,7 +96,9 @@ def get_skill_detail(skill_url: str) -> dict[str, Any]:
     )
     return {
         "name": _first_text(skill, './div[@class="rocom_skill_template_skillName"]/text()'),
-        "attribute": _normalize_attribute(_first_text(skill, './/div[@class="rocom_skill_template_skillAttribute"]//text()')),
+        "attribute": _normalize_attribute(
+            _first_text(skill, './/div[@class="rocom_skill_template_skillAttribute"]//text()')
+        ),
         "cost": _parse_int(_first_text(skill, './/div[@class="rocom_skill_template_skillConsume"]//text()[1]')),
         "category": _first_text(skill, './/div[@class="rocom_skill_template_skillSort"]//text()'),
         "power": _parse_int(skill_power_text[0] if skill_power_text else ""),
@@ -120,8 +122,8 @@ def get_all_rocom() -> list[str]:
 
 
 def get_rocom_details(
-        rocom_url: str,
-        skill_name_to_id: dict[str, int] | Callable[[str], int | None] | None = None,
+    rocom_url: str,
+    skill_name_to_id: dict[str, int] | Callable[[str], int | None] | None = None,
 ) -> dict[str, Any]:
     """
     抓取单个精灵详情并返回与 Pet 模型对齐的数据字典。
@@ -156,7 +158,9 @@ def get_rocom_details(
 
     primary_attrs = [
         _normalize_attribute(value)
-        for value in _normalize_text_list(root.xpath('//div[contains(@class, "rocom_sprite_grament_attributes_text")]//p/text()'))
+        for value in _normalize_text_list(
+            root.xpath('//div[contains(@class, "rocom_sprite_grament_attributes_text")]//p/text()')
+        )
     ]
     innate_skill_names = _extract_skill_names(root, "精灵技能")
     bloodline_skill_names = _extract_skill_names(root, "血脉技能")

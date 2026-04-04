@@ -8,4 +8,3 @@ from database.pet_dao import PetDAO
 from database.skill_dao import SkillDAO
 
 __all__ = ["BaseDAO", "PetDAO", "SkillDAO", "get_session", "get_session_factory"]
-

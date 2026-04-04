@@ -10,6 +10,11 @@
 - 初始化项目结构
 - 创建项目文档: README.md, AGENTS.md
 - 创建开发文档: development.md, conventions.md, changelog.md, roadmap.md
+- FastAPI 数据管理接口，可动态读取 `data/` 目录下的数据库文件
+- Streamlit 数据管理页面，支持先选择数据库再浏览精灵与技能数据
+
+### Changed
+- 数据库引擎支持按数据库文件名或版本号动态解析连接目标
 
 ---
 

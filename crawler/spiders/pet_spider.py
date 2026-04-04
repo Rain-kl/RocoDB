@@ -48,7 +48,9 @@ class PetSpider(scrapy.Spider):
             yield response.follow(pet_entry["url"], callback=self.parse_detail)
 
     def parse_detail(self, response: scrapy.http.Response):
-        name_line = self._first_text(response.xpath('//div[contains(@class, "rocom_sprite_grament_name")]//p/text()').getall())
+        name_line = self._first_text(
+            response.xpath('//div[contains(@class, "rocom_sprite_grament_name")]//p/text()').getall()
+        )
         id_match = re.search(r"NO\s*0*(\d+)\.(.+)", name_line)
         if not id_match:
             raise ValueError(f"无法从页面中解析精灵编号和名称: {name_line!r}")
