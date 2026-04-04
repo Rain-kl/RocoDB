@@ -16,9 +16,11 @@ import streamlit as st
 import streamlit.runtime
 
 from database.engine import get_session, list_databases
+from database.pet_boss_dao import PetBossDAO
 from database.pet_dao import PetDAO
 from database.skill_dao import SkillDAO
 from models.pet import Pet
+from models.pet_boss import PetBoss
 from models.skill import Skill
 
 PAGE_SIZE = 100
@@ -70,7 +72,7 @@ def _skill_ids_to_names(skill_ids: list[int], skill_id_to_name: dict[int, str]) 
     return " / ".join(skill_id_to_name.get(skill_id, f"未知技能({skill_id})") for skill_id in skill_ids)
 
 
-def _pet_to_export_row(pet: Pet, skill_id_to_name: dict[int, str]) -> dict[str, Any]:
+def _pet_to_export_row(pet: Pet | PetBoss, skill_id_to_name: dict[int, str]) -> dict[str, Any]:
     primary_attrs = _loads_json_list(pet.primary_attrs)
     innate_skill_ids = _loads_json_list(pet.innate_skills)
     bloodline_skill_ids = _loads_json_list(pet.bloodline_skill)
@@ -105,27 +107,39 @@ def _write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
             writer.writerows(rows)
 
 
-def export_database(database: str, export_type: str) -> list[Path]:
+def export_database(database: str, export_type: str, *, only_final_form: bool = False) -> list[Path]:
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     exported_paths: list[Path] = []
 
     with get_session(database) as session:
         pet_dao = PetDAO(session)
+        pet_boss_dao = PetBossDAO(session)
         skill_dao = SkillDAO(session)
 
         skill_total = skill_dao.count()
         pet_total = pet_dao.count()
+        pet_boss_total = pet_boss_dao.count()
         skills = skill_dao.search(limit=max(skill_total, 1))
         skill_rows = [_skill_to_row(skill) for skill in skills]
         skill_id_to_name = skill_dao.get_id_to_name_map()
 
         pets = pet_dao.search(limit=max(pet_total, 1))
+        boss_pets = pet_boss_dao.search(limit=max(pet_boss_total, 1))
+        if only_final_form:
+            pets = [pet for pet in pets if pet.is_final_form]
+            boss_pets = [pet for pet in boss_pets if pet.is_final_form]
         pet_rows = [_pet_to_export_row(pet, skill_id_to_name) for pet in pets]
+        boss_pet_rows = [_pet_to_export_row(pet, skill_id_to_name) for pet in boss_pets]
 
     if export_type in {"pets", "all"}:
         pet_path = EXPORT_DIR / f"{Path(database).stem}_pets_{timestamp}.csv"
         _write_csv(pet_path, pet_rows)
         exported_paths.append(pet_path)
+
+    if export_type in {"boss", "all"}:
+        boss_pet_path = EXPORT_DIR / f"{Path(database).stem}_pets_boss_{timestamp}.csv"
+        _write_csv(boss_pet_path, boss_pet_rows)
+        exported_paths.append(boss_pet_path)
 
     if export_type in {"skills", "all"}:
         skill_path = EXPORT_DIR / f"{Path(database).stem}_skills_{timestamp}.csv"
@@ -260,16 +274,23 @@ def export_dialog(database: str) -> None:
     st.write("选择导出范围。导出会生成当前数据库的完整 CSV 文件，精灵技能字段会自动转换为技能名。")
     export_type = st.radio(
         "导出内容",
-        options=["pets", "skills", "all"],
+        options=["pets", "boss", "skills", "all"],
         format_func=lambda value: {
             "pets": "仅导出精灵",
+            "boss": "仅导出首领精灵",
             "skills": "仅导出技能",
             "all": "全部导出",
         }[value],
         horizontal=True,
     )
+    only_final_form = st.checkbox(
+        "仅导出最终形态",
+        value=False,
+        disabled=export_type == "skills",
+        help="对原始精灵、首领精灵和全部导出中的宠物部分生效。",
+    )
     if st.button("开始导出", type="primary", width="stretch"):
-        exported_paths = export_database(database, export_type)
+        exported_paths = export_database(database, export_type, only_final_form=only_final_form)
         if not exported_paths:
             st.warning("没有生成任何导出文件。")
             return

@@ -11,6 +11,7 @@ class SkillItem(scrapy.Item):
 
 
 class PetItem(scrapy.Item):
+    is_boss = scrapy.Field()
     id = scrapy.Field()
     name = scrapy.Field()
     primary_attrs = scrapy.Field()

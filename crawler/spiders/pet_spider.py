@@ -8,6 +8,7 @@ from loguru import logger
 from crawler.items import PetItem
 from crawler.pipelines import dumps_json
 from database.engine import get_session
+from database.pet_boss_dao import PetBossDAO
 from database.pet_dao import PetDAO
 from database.skill_dao import SkillDAO
 
@@ -23,6 +24,7 @@ class PetSpider(scrapy.Spider):
         self.missing_skill_names: set[str] = set()
         self.crawl_mode = "full"
         self.existing_pet_names: set[str] = set()
+        self.existing_boss_pet_names: set[str] = set()
 
     async def start(self):
         self.skill_name_to_id: dict[str, int] = {}
@@ -33,38 +35,59 @@ class PetSpider(scrapy.Spider):
             self.crawl_mode = self.settings.get("PET_CRAWL_MODE", "full").lower()
             if self.crawl_mode == "incremental":
                 self.existing_pet_names = PetDAO(session).get_existing_names()
+                self.existing_boss_pet_names = PetBossDAO(session).get_existing_names()
         if not self.skill_name_to_id:
             logger.warning("技能表为空，精灵技能字段将以空列表写入")
         if self.crawl_mode == "incremental":
-            logger.info("精灵爬虫运行模式: 增量更新，数据库已存在 {} 个精灵", len(self.existing_pet_names))
+            logger.info(
+                "精灵爬虫运行模式: 增量更新，原始精灵已存在 {} 个，首领精灵已存在 {} 个",
+                len(self.existing_pet_names),
+                len(self.existing_boss_pet_names),
+            )
         else:
             logger.info("精灵爬虫运行模式: 全量更新")
         async for request in super().start():
             yield request
 
     def parse(self, response: scrapy.http.Response):
-        pet_entries: list[dict[str, str]] = []
-        for pet_node in response.xpath('//div[@id="CardSelectTr"]/div'):
-            name = self._first_text(pet_node.xpath(".//a/@title").getall())
-            url = pet_node.xpath(".//a/@href").get()
-            if url:
-                pet_entries.append({"name": name or url.rsplit("/", maxsplit=1)[-1], "url": response.urljoin(url)})
+        original_entries = self._extract_pet_entries(
+            response,
+            '//div[@class="rocom_select_original"]/div[@id="CardSelectTr"]/div',
+        )
+        boss_entries = self._extract_pet_entries(
+            response,
+            '//div[@class="rocom_select_boss"]/div[@id="CardSelectTr"]/div',
+        )
 
-        logger.info("精灵列表抓取完成，共 {} 条", len(pet_entries))
-        if not pet_entries:
+        logger.info("精灵列表抓取完成，原始精灵 {} 条，首领精灵 {} 条", len(original_entries), len(boss_entries))
+        if not original_entries and not boss_entries:
             logger.warning("精灵列表为空，停止精灵测试爬取")
             return
 
-        skipped_count = 0
-        for pet_entry in pet_entries:
+        original_skipped = 0
+        for pet_entry in original_entries:
             if self.crawl_mode == "incremental" and pet_entry["name"] in self.existing_pet_names:
-                skipped_count += 1
+                original_skipped += 1
                 continue
-            yield response.follow(pet_entry["url"], callback=self.parse_detail)
-        if self.crawl_mode == "incremental":
-            logger.info("精灵增量更新跳过 {} 条已存在记录，待抓取 {} 条", skipped_count, len(pet_entries) - skipped_count)
+            yield response.follow(pet_entry["url"], callback=self.parse_detail, cb_kwargs={"is_boss": False})
 
-    def parse_detail(self, response: scrapy.http.Response):
+        boss_skipped = 0
+        for pet_entry in boss_entries:
+            if self.crawl_mode == "incremental" and pet_entry["name"] in self.existing_boss_pet_names:
+                boss_skipped += 1
+                continue
+            yield response.follow(pet_entry["url"], callback=self.parse_detail, cb_kwargs={"is_boss": True})
+
+        if self.crawl_mode == "incremental":
+            logger.info(
+                "精灵增量更新: 原始跳过 {} 条，待抓取 {} 条；首领跳过 {} 条，待抓取 {} 条",
+                original_skipped,
+                len(original_entries) - original_skipped,
+                boss_skipped,
+                len(boss_entries) - boss_skipped,
+            )
+
+    def parse_detail(self, response: scrapy.http.Response, is_boss: bool = False):
         name_line = self._first_text(
             response.xpath('//div[contains(@class, "rocom_sprite_grament_name")]//p/text()').getall()
         )
@@ -99,6 +122,7 @@ class PetSpider(scrapy.Spider):
         extended_skill_names = self._extract_skill_names(response, "可学技能石")
 
         item = PetItem(
+            is_boss=is_boss,
             id=int(id_match.group(1)),
             name=pet_name,
             primary_attrs=dumps_json(primary_attrs),
@@ -126,6 +150,15 @@ class PetSpider(scrapy.Spider):
             logger.info("第一个精灵详情: {}", dict(item))
             self._logged_first_detail = True
         yield item
+
+    def _extract_pet_entries(self, response: scrapy.http.Response, xpath: str) -> list[dict[str, str]]:
+        pet_entries: list[dict[str, str]] = []
+        for pet_node in response.xpath(xpath):
+            name = self._first_text(pet_node.xpath(".//a/@title").getall())
+            url = pet_node.xpath(".//a/@href").get()
+            if url:
+                pet_entries.append({"name": name or url.rsplit("/", maxsplit=1)[-1], "url": response.urljoin(url)})
+        return pet_entries
 
     def _extract_skill_names(self, response: scrapy.http.Response, tab_title: str) -> list[str]:
         xpath = (

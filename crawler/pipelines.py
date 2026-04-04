@@ -6,6 +6,7 @@ from loguru import logger
 from pydantic import BaseModel, Field
 
 from crawler.items import PetItem, SkillItem
+from database.pet_boss_dao import PetBossDAO
 from database.engine import get_session
 from database.pet_dao import PetDAO
 from database.skill_dao import SkillDAO
@@ -51,6 +52,7 @@ class DatabasePipeline:
         self.session = self.session_context.__enter__()
         self.skill_dao = SkillDAO(self.session)
         self.pet_dao = PetDAO(self.session)
+        self.pet_boss_dao = PetBossDAO(self.session)
         logger.info("数据库 Pipeline 已打开，目标版本: {}", self.game_version)
 
     def close_spider(self, spider=None) -> None:
@@ -69,10 +71,12 @@ class DatabasePipeline:
                 return item
 
             if isinstance(item, PetItem):
+                is_boss = bool(data.pop("is_boss", False))
                 validated = PetData.model_validate(data)
-                saved = self.pet_dao.upsert(validated.model_dump())
+                pet_dao = self.pet_boss_dao if is_boss else self.pet_dao
+                saved = pet_dao.upsert(validated.model_dump())
                 self.session.commit()
-                logger.info("已写入精灵: {} (id={})", saved.name, saved.id)
+                logger.info("已写入{}精灵: {} (id={})", "首领" if is_boss else "原始", saved.name, saved.id)
                 return item
         except Exception:
             self.session.rollback()
