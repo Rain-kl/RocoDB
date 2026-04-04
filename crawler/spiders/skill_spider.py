@@ -41,8 +41,8 @@ class SkillSpider(scrapy.Spider):
 
         item = SkillItem(
             name=self._first_text(skill.xpath('./div[@class="rocom_skill_template_skillName"]/text()').getall()),
-            attribute=self._first_text(
-                skill.xpath('.//div[@class="rocom_skill_template_skillAttribute"]//text()').getall()
+            attribute=self._normalize_attribute(
+                self._first_text(skill.xpath('.//div[@class="rocom_skill_template_skillAttribute"]//text()').getall())
             ),
             cost=self._parse_int(
                 skill.xpath('.//div[@class="rocom_skill_template_skillConsume"]//text()')[1].get()
@@ -67,6 +67,10 @@ class SkillSpider(scrapy.Spider):
     def _first_text(cls, values: list[str]) -> str:
         cleaned = cls._normalize_text_list(values)
         return cleaned[0] if cleaned else ""
+
+    @staticmethod
+    def _normalize_attribute(value: str) -> str:
+        return value.removesuffix("系")
 
     @staticmethod
     def _parse_int(value: str, default: int = -1) -> int:

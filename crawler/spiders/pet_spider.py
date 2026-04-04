@@ -71,9 +71,12 @@ class PetSpider(scrapy.Spider):
             if field_name:
                 stats[field_name] = stat_value
 
-        primary_attrs = self._normalize_text_list(
-            response.xpath('//div[contains(@class, "rocom_sprite_grament_attributes_text")]//p/text()').getall()
-        )
+        primary_attrs = [
+            self._normalize_attribute(value)
+            for value in self._normalize_text_list(
+                response.xpath('//div[contains(@class, "rocom_sprite_grament_attributes_text")]//p/text()').getall()
+            )
+        ]
         innate_skill_names = self._extract_skill_names(response, "精灵技能")
         bloodline_skill_names = self._extract_skill_names(response, "血脉技能")
         extended_skill_names = self._extract_skill_names(response, "可学技能石")
@@ -140,6 +143,10 @@ class PetSpider(scrapy.Spider):
     def _first_text(cls, values: list[str]) -> str:
         cleaned = cls._normalize_text_list(values)
         return cleaned[0] if cleaned else ""
+
+    @staticmethod
+    def _normalize_attribute(value: str) -> str:
+        return value.removesuffix("系")
 
     @staticmethod
     def _parse_int(value: str, default: int = 0) -> int:

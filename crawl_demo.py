@@ -13,6 +13,10 @@ def _normalize_text_list(values: list[str]) -> list[str]:
     return [value.strip() for value in values if value and value.strip()]
 
 
+def _normalize_attribute(value: str) -> str:
+    return value.removesuffix("系")
+
+
 def _first_text(node: etree._Element, xpath: str, default: str = "") -> str:
     values = _normalize_text_list(node.xpath(xpath))
     return values[0] if values else default
@@ -92,7 +96,7 @@ def get_skill_detail(skill_url: str) -> dict[str, Any]:
     )
     return {
         "name": _first_text(skill, './div[@class="rocom_skill_template_skillName"]/text()'),
-        "attribute": _first_text(skill, './/div[@class="rocom_skill_template_skillAttribute"]//text()'),
+        "attribute": _normalize_attribute(_first_text(skill, './/div[@class="rocom_skill_template_skillAttribute"]//text()')),
         "cost": _parse_int(_first_text(skill, './/div[@class="rocom_skill_template_skillConsume"]//text()[1]')),
         "category": _first_text(skill, './/div[@class="rocom_skill_template_skillSort"]//text()'),
         "power": _parse_int(skill_power_text[0] if skill_power_text else ""),
@@ -150,9 +154,10 @@ def get_rocom_details(
         if field_name:
             stats[field_name] = stat_value
 
-    primary_attrs = _normalize_text_list(
-        root.xpath('//div[contains(@class, "rocom_sprite_grament_attributes_text")]//p/text()')
-    )
+    primary_attrs = [
+        _normalize_attribute(value)
+        for value in _normalize_text_list(root.xpath('//div[contains(@class, "rocom_sprite_grament_attributes_text")]//p/text()'))
+    ]
     innate_skill_names = _extract_skill_names(root, "精灵技能")
     bloodline_skill_names = _extract_skill_names(root, "血脉技能")
     extended_skill_names = _extract_skill_names(root, "可学技能石")
