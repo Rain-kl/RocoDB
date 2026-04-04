@@ -1,0 +1,147 @@
+from __future__ import annotations
+
+import re
+
+import scrapy
+from loguru import logger
+
+from crawler.items import PetItem
+from crawler.pipelines import dumps_json
+from database.engine import get_session
+from database.skill_dao import SkillDAO
+
+
+class PetSpider(scrapy.Spider):
+    name = "pets"
+    allowed_domains = ["wiki.biligame.com"]
+    start_urls = ["https://wiki.biligame.com/rocom/%E7%B2%BE%E7%81%B5%E5%9B%BE%E9%89%B4"]
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._logged_first_detail = False
+        self.missing_skill_names: set[str] = set()
+
+    async def start(self):
+        self.skill_name_to_id: dict[str, int] = {}
+        game_version = self.settings.get("GAME_VERSION", "0.1.0")
+        with get_session(game_version) as session:
+            self.skill_name_to_id = SkillDAO(session).get_name_to_id_map()
+        if not self.skill_name_to_id:
+            logger.warning("技能表为空，精灵技能字段将以空列表写入")
+        async for request in super().start():
+            yield request
+
+    def parse(self, response: scrapy.http.Response):
+        pet_entries: list[dict[str, str]] = []
+        for pet_node in response.xpath('//div[@id="CardSelectTr"]/div'):
+            name = self._first_text(pet_node.xpath(".//a/@title").getall())
+            url = pet_node.xpath(".//a/@href").get()
+            if url:
+                pet_entries.append({"name": name or url.rsplit("/", maxsplit=1)[-1], "url": response.urljoin(url)})
+
+        logger.info("精灵列表抓取完成，共 {} 条", len(pet_entries))
+        if not pet_entries:
+            logger.warning("精灵列表为空，停止精灵测试爬取")
+            return
+
+        for pet_entry in pet_entries:
+            yield response.follow(pet_entry["url"], callback=self.parse_detail)
+
+    def parse_detail(self, response: scrapy.http.Response):
+        name_line = self._first_text(response.xpath('//div[contains(@class, "rocom_sprite_grament_name")]//p/text()').getall())
+        id_match = re.search(r"NO\s*0*(\d+)\.(.+)", name_line)
+        if not id_match:
+            raise ValueError(f"无法从页面中解析精灵编号和名称: {name_line!r}")
+
+        stat_name_to_field = {
+            "生命": "hp",
+            "物攻": "attack",
+            "魔攻": "magic_attack",
+            "物防": "defense",
+            "魔防": "magic_defense",
+            "速度": "speed",
+        }
+        stats: dict[str, int] = {field: 0 for field in stat_name_to_field.values()}
+        for item in response.xpath('//div[contains(@class, "rocom_sprite_info_qualification")]/li'):
+            stat_name = self._first_text(item.xpath('.//p[contains(@class, "qualification_name")]/text()').getall())
+            stat_value = self._parse_int(
+                self._first_text(item.xpath('.//p[contains(@class, "qualification_value")]/text()').getall())
+            )
+            field_name = stat_name_to_field.get(stat_name)
+            if field_name:
+                stats[field_name] = stat_value
+
+        primary_attrs = self._normalize_text_list(
+            response.xpath('//div[contains(@class, "rocom_sprite_grament_attributes_text")]//p/text()').getall()
+        )
+        innate_skill_names = self._extract_skill_names(response, "精灵技能")
+        bloodline_skill_names = self._extract_skill_names(response, "血脉技能")
+        extended_skill_names = self._extract_skill_names(response, "可学技能石")
+
+        item = PetItem(
+            id=int(id_match.group(1)),
+            name=id_match.group(2).strip(),
+            primary_attrs=dumps_json(primary_attrs),
+            race_total=self._parse_int(
+                self._first_text(
+                    response.xpath('//div[contains(@class, "rocom_sprite_info_title")]/p[last()]/text()').getall()
+                )
+            ),
+            hp=stats["hp"],
+            attack=stats["attack"],
+            magic_attack=stats["magic_attack"],
+            defense=stats["defense"],
+            magic_defense=stats["magic_defense"],
+            speed=stats["speed"],
+            trait=self._first_text(
+                response.xpath('//p[contains(@class, "rocom_sprite_info_characteristic_text")]/text()').getall()
+            ),
+            innate_skills=dumps_json(self._resolve_skill_ids(innate_skill_names)),
+            bloodline_skill=dumps_json(self._resolve_skill_ids(bloodline_skill_names)),
+            extended_skills=dumps_json(self._resolve_skill_ids(extended_skill_names)),
+        )
+        if not self._logged_first_detail:
+            logger.info("第一个精灵详情: {}", dict(item))
+            self._logged_first_detail = True
+        yield item
+
+    def _extract_skill_names(self, response: scrapy.http.Response, tab_title: str) -> list[str]:
+        xpath = (
+            f'//div[contains(@class, "tabbertab") and @title="{tab_title}"]'
+            '//div[contains(@class, "rocom_sprite_skillName")]/text()'
+        )
+        return self._normalize_text_list(response.xpath(xpath).getall())
+
+    def _resolve_skill_ids(self, skill_names: list[str]) -> list[int]:
+        resolved_skill_ids: list[int] = []
+        for skill_name in skill_names:
+            skill_id = self.skill_name_to_id.get(skill_name)
+            if skill_id is not None:
+                resolved_skill_ids.append(int(skill_id))
+            else:
+                self.missing_skill_names.add(skill_name)
+        return resolved_skill_ids
+
+    def closed(self, reason: str) -> None:
+        if self.missing_skill_names:
+            sample = sorted(self.missing_skill_names)[:10]
+            logger.warning(
+                "存在 {} 个未映射到技能表的技能名，示例: {}",
+                len(self.missing_skill_names),
+                sample,
+            )
+        logger.info("精灵抓取结束，关闭原因: {}", reason)
+
+    @staticmethod
+    def _normalize_text_list(values: list[str]) -> list[str]:
+        return [value.strip() for value in values if value and value.strip()]
+
+    @classmethod
+    def _first_text(cls, values: list[str]) -> str:
+        cleaned = cls._normalize_text_list(values)
+        return cleaned[0] if cleaned else ""
+
+    @staticmethod
+    def _parse_int(value: str, default: int = 0) -> int:
+        match = re.search(r"-?\d+", value or "")
+        return int(match.group()) if match else default

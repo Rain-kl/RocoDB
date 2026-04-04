@@ -90,7 +90,7 @@ class PetData(BaseModel):
 - **models/**: 仅包含 ORM 模型定义
 - **db/**: 仅包含数据库引擎与 CRUD 封装
 - **api/**: 仅包含 FastAPI 路由
-- **database/**: 版本化数据库文件存放目录（非 Python 模块）
+- **data/**: 版本化数据库文件存放目录（非 Python 模块）
 - **docs/**: 仅包含项目文档
 
 ### 3.2 导入规范
@@ -111,7 +111,7 @@ from sqlalchemy.orm import Session
 
 from models.pet import Pet
 from models.skill import Skill
-from db.crud import create_pet
+from database.crud import create_pet
 ```
 
 ## 4. 爬虫开发规范
@@ -155,7 +155,7 @@ from db.crud import create_pet
 
 - 数据库文件格式: `roco_v{版本号}.db`
 - 版本号格式: 语义化版本（如 `1.0.0`）
-- 数据库文件存放在 `database/` 目录，已加入 .gitignore
+- 数据库文件存放在 `data/` 目录，已加入 .gitignore
 
 ## 6. Web 服务开发规范（第二阶段）
 

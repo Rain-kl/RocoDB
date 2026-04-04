@@ -18,7 +18,7 @@ def _first_text(node: etree._Element, xpath: str, default: str = "") -> str:
     return values[0] if values else default
 
 
-def _parse_int(value: str, default: int = 0) -> int:
+def _parse_int(value: str, default: int = -1) -> int:
     match = re.search(r"-?\d+", value or "")
     return int(match.group()) if match else default
 
@@ -42,19 +42,15 @@ def _extract_skill_names(root: etree._Element, tab_title: str) -> list[str]:
 
 
 def _resolve_skill_ids(
-    skill_names: list[str],
-    skill_name_to_id: dict[str, int] | Callable[[str], int | None] | None,
+        skill_names: list[str],
+        skill_name_to_id: dict[str, int] | Callable[[str], int | None] | None,
 ) -> list[int]:
     if skill_name_to_id is None:
         return []
 
     resolved_skill_ids: list[int] = []
     for skill_name in skill_names:
-        skill_id = (
-            skill_name_to_id(skill_name)
-            if callable(skill_name_to_id)
-            else skill_name_to_id.get(skill_name)
-        )
+        skill_id = skill_name_to_id(skill_name) if callable(skill_name_to_id) else skill_name_to_id.get(skill_name)
         if skill_id is not None:
             resolved_skill_ids.append(int(skill_id))
     return resolved_skill_ids
@@ -67,9 +63,7 @@ def get_all_skills() -> list[dict[str, str]]:
     skills_home_url = f"{BASE_URL}/rocom/%E6%8A%80%E8%83%BD%E5%9B%BE%E9%89%B4"
     skills: list[dict[str, str]] = []
     root = _get_html_root(skills_home_url)
-    skill_ele_arr = root.xpath(
-        '//*[@id="CardSelectTr"]//div[@class="rocom_skill_bg new_page_link"]'
-    )
+    skill_ele_arr = root.xpath('//*[@id="CardSelectTr"]//div[@class="rocom_skill_bg new_page_link"]')
     for skill_ele in skill_ele_arr:
         skill_name = _first_text(skill_ele, "./p/a//text()")
         skill_url = _first_text(skill_ele, "./p/a/@href")
@@ -91,33 +85,17 @@ def get_skill_detail(skill_url: str) -> dict[str, Any]:
     }
     """
     root = _get_html_root(skill_url)
-    skill = root.xpath(
-        '//div[@class="rocom_skill_template_box"]/div[@class="rocom_skill_template_rightBox"]'
-    )[0]
-    skill_power_text = _normalize_text_list(
-        skill.xpath('.//div[@class="rocom_skill_template_skillPower"]//text()')
-    )
+    skill = root.xpath('//div[@class="rocom_skill_template_box"]/div[@class="rocom_skill_template_rightBox"]')[0]
+    skill_power_text = _normalize_text_list(skill.xpath('.//div[@class="rocom_skill_template_skillPower"]//text()'))
     skill_effect_text = "".join(
-        _normalize_text_list(
-            skill.xpath('.//div[@class="rocom_skill_template_skillEffect"]//text()')
-        )
+        _normalize_text_list(skill.xpath('.//div[@class="rocom_skill_template_skillEffect"]//text()'))
     )
     return {
-        "name": _first_text(
-            skill, './div[@class="rocom_skill_template_skillName"]/text()'
-        ),
-        "attribute": _first_text(
-            skill, './/div[@class="rocom_skill_template_skillAttribute"]//text()'
-        ),
-        "cost": _parse_int(
-            _first_text(
-                skill, './/div[@class="rocom_skill_template_skillConsume"]//text()[2]'
-            )
-        ),
-        "category": _first_text(
-            skill, './/div[@class="rocom_skill_template_skillSort"]//text()'
-        ),
-        "power": _parse_int(skill_power_text[-1] if skill_power_text else ""),
+        "name": _first_text(skill, './div[@class="rocom_skill_template_skillName"]/text()'),
+        "attribute": _first_text(skill, './/div[@class="rocom_skill_template_skillAttribute"]//text()'),
+        "cost": _parse_int(_first_text(skill, './/div[@class="rocom_skill_template_skillConsume"]//text()[1]')),
+        "category": _first_text(skill, './/div[@class="rocom_skill_template_skillSort"]//text()'),
+        "power": _parse_int(skill_power_text[0] if skill_power_text else ""),
         "description": skill_effect_text,
     }
 
@@ -138,8 +116,8 @@ def get_all_rocom() -> list[str]:
 
 
 def get_rocom_details(
-    rocom_url: str,
-    skill_name_to_id: dict[str, int] | Callable[[str], int | None] | None = None,
+        rocom_url: str,
+        skill_name_to_id: dict[str, int] | Callable[[str], int | None] | None = None,
 ) -> dict[str, Any]:
     """
     抓取单个精灵详情并返回与 Pet 模型对齐的数据字典。
@@ -150,9 +128,7 @@ def get_rocom_details(
     """
     root = _get_html_root(rocom_url)
 
-    name_line = _first_text(
-        root, '//div[contains(@class, "rocom_sprite_grament_name")]//p/text()'
-    )
+    name_line = _first_text(root, '//div[contains(@class, "rocom_sprite_grament_name")]//p/text()')
     id_match = re.search(r"NO\s*0*(\d+)\.(.+)", name_line)
     if not id_match:
         raise ValueError(f"无法从页面中解析精灵编号和名称: {name_line!r}")
@@ -166,22 +142,16 @@ def get_rocom_details(
         "速度": "speed",
     }
     stats: dict[str, int] = {field: 0 for field in stat_name_to_field.values()}
-    qualification_items = root.xpath(
-        '//div[contains(@class, "rocom_sprite_info_qualification")]/li'
-    )
+    qualification_items = root.xpath('//div[contains(@class, "rocom_sprite_info_qualification")]/li')
     for item in qualification_items:
         stat_name = _first_text(item, './/p[contains(@class, "qualification_name")]/text()')
-        stat_value = _parse_int(
-            _first_text(item, './/p[contains(@class, "qualification_value")]/text()')
-        )
+        stat_value = _parse_int(_first_text(item, './/p[contains(@class, "qualification_value")]/text()'))
         field_name = stat_name_to_field.get(stat_name)
         if field_name:
             stats[field_name] = stat_value
 
     primary_attrs = _normalize_text_list(
-        root.xpath(
-            '//div[contains(@class, "rocom_sprite_grament_attributes_text")]//p/text()'
-        )
+        root.xpath('//div[contains(@class, "rocom_sprite_grament_attributes_text")]//p/text()')
     )
     innate_skill_names = _extract_skill_names(root, "精灵技能")
     bloodline_skill_names = _extract_skill_names(root, "血脉技能")
@@ -211,17 +181,16 @@ def get_rocom_details(
             root,
             '//p[contains(@class, "rocom_sprite_info_characteristic_text")]/text()',
         ),
-        "innate_skills": orjson.dumps(
-            innate_skill_ids if skill_name_to_id else innate_skill_names
-        ).decode("utf-8"),
-        "bloodline_skill": orjson.dumps(
-            bloodline_skill_ids if skill_name_to_id else bloodline_skill_names
-        ).decode("utf-8"),
-        "extended_skills": orjson.dumps(
-            extended_skill_ids if skill_name_to_id else extended_skill_names
-        ).decode("utf-8"),
+        "innate_skills": orjson.dumps(innate_skill_ids if skill_name_to_id else innate_skill_names).decode("utf-8"),
+        "bloodline_skill": orjson.dumps(bloodline_skill_ids if skill_name_to_id else bloodline_skill_names).decode(
+            "utf-8"
+        ),
+        "extended_skills": orjson.dumps(extended_skill_ids if skill_name_to_id else extended_skill_names).decode(
+            "utf-8"
+        ),
     }
 
 
 if __name__ == "__main__":
-    logger.info(get_rocom_details("/rocom/%E9%9B%AA%E8%B1%86%E4%B8%81"))
+    # print(get_all_skills())
+    logger.info(get_skill_detail("/rocom/光能聚集"))

@@ -9,7 +9,6 @@
 - [ ] 在根目录初始化 uv 项目，配置 pyproject.toml
 - [ ] 安装核心依赖（scrapy, sqlalchemy, fastapi, streamlit 等）
 - [ ] 配置 black 格式化与 ruff lint 规则
-- [ ] 将 `database/` 加入 .gitignore
 
 ### M2 - 数据库模块（models/ & db/）
 

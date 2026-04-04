@@ -28,18 +28,18 @@ RocoDB/
 ├── models/                  # SQLAlchemy ORM 模型（爬虫与 API 共享）
 │   ├── pet.py               # Pet 模型
 │   └── skill.py             # Skill 模型
-├── db/                      # 数据库引擎与 CRUD
+├── database/                # 数据库引擎与 CRUD
 │   ├── engine.py            # 引擎、会话管理
-│   └── crud.py              # CRUD 封装
+│   └── xxx_dao.py           # 对于 model 的CRUD 封装
 ├── api/                     # FastAPI 路由
 ├── app.py                   # FastAPI 入口
 ├── ui.py                    # Streamlit 界面
-├── database/                # 数据文件目录（gitignored，通过 Release 发布）
+├── data/                    # 数据文件目录（gitignored，通过 Release 发布）
 │   └── roco_v{版本号}.db    # 版本化 SQLite 文件
 └── docs/                    # 文档
 ```
 
-> 根目录即 uv Python 项目，爬虫与 Web 服务共享同一套 ORM 模型和数据库连接。爬虫可由 API 接口触发调度，也可直接通过 scrapy 命令运行。`database/` 目录已加入 .gitignore，数据库文件通过 GitHub Release 单独分发。
+> 根目录即 uv Python 项目，爬虫与 Web 服务共享同一套 ORM 模型和数据库连接。爬虫可由 API 接口触发调度，也可直接通过 scrapy 命令运行。`data/` 目录已加入 .gitignore，数据库文件通过 GitHub Release 单独分发。
 
 ## 2. 环境搭建
 
@@ -154,7 +154,7 @@ class Skill(Base):
 
 管理数据库引擎和会话，提供支持版本化数据库文件的 CRUD 封装。
 
-- **engine.py**: 根据 `GAME_VERSION` 构建数据库路径 `database/roco_v{版本号}.db`，创建 Engine 与 Session，自动建表
+- **engine.py**: 根据 `GAME_VERSION` 构建数据库路径 `data/roco_v{版本号}.db`，创建 Engine 与 Session，自动建表
 - **crud.py**: 封装技能和精灵的增删改查操作
 
 ### 3.4 api/ & app.py - Web API（第二阶段）
@@ -183,7 +183,7 @@ Bilibili Wiki ──> Scrapy Spider ──> Pipeline (清洗/校验) ──> SQL
 - 数据库文件命名: `roco_v{GAME_VERSION}.db`
 - 版本号在运行爬虫时通过 `-s GAME_VERSION=x.x.x` 指定
 - 不同版本的数据库互相独立，不做增量更新
-- `database/` 目录存放所有版本的数据库文件，已加入 .gitignore，通过 GitHub Release 单独分发
+- `data/` 目录存放所有版本的数据库文件，已加入 .gitignore，通过 GitHub Release 单独分发
 
 ## 6. 运行指南
 

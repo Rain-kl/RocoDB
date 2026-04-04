@@ -9,42 +9,6 @@
 洛克王国游戏数据采集与管理工具，从 [Bilibili Wiki](https://wiki.biligame.com/rocom/) 采集精灵图鉴、技能数据等信息，存储至 SQLite 数据库，并提供 Web 界面进行数据查阅与管理。
 
 
-## 项目结构
-
-```
-RocoDB/
-├── AGENTS.md              # AI 辅助开发指南
-├── README.md              # 项目说明
-├── pyproject.toml         # uv 项目配置与依赖
-├── scrapy.cfg             # Scrapy 项目配置
-├── crawler/               # Scrapy 爬虫包
-│   ├── spiders/             # 爬虫定义
-│   │   ├── pet_spider.py    # 精灵数据爬虫
-│   │   └── skill_spider.py  # 技能数据爬虫
-│   ├── items.py             # 数据模型定义
-│   ├── pipelines.py         # 数据处理管道
-│   ├── middlewares.py       # 中间件
-│   └── settings.py          # Scrapy 配置
-├── models/                # SQLAlchemy ORM 模型（爬虫与 API 共享）
-│   ├── pet.py               # Pet 模型
-│   └── skill.py             # Skill 模型
-├── db/                    # 数据库引擎与 CRUD
-│   ├── engine.py            # 数据库引擎与会话
-│   └── crud.py              # 数据库 CRUD 操作
-├── api/                   # FastAPI 路由
-├── app.py                 # FastAPI 应用入口
-├── ui.py                  # Streamlit 界面
-├── database/              # 数据文件目录（gitignored）
-│   └── roco_v{版本号}.db    # 版本化 SQLite 数据库文件
-└── docs/                  # 项目文档
-    ├── development.md       # 开发文档
-    ├── conventions.md       # 开发规范
-    ├── changelog.md         # 修改日志
-    └── roadmap.md           # 开发计划
-```
-
-## 数据库设计
-
 ### 精灵表 (pets)
 
 | 字段            | 类型       | 说明                                 |
@@ -93,10 +57,6 @@ cd RocoDB
 # 安装依赖
 uv sync
 ```
-
-### 获取数据库
-
-从 [GitHub Releases](https://github.com/<repo>/releases) 下载 `roco_v{version}.db` 放入 `database/` 目录。
 
 ### 运行爬虫
 
