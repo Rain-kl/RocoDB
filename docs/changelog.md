@@ -12,6 +12,7 @@
 - 创建开发文档: development.md, conventions.md, changelog.md, roadmap.md
 - FastAPI 数据管理接口，可动态读取 `data/` 目录下的数据库文件
 - Streamlit 数据管理页面，支持先选择数据库再浏览精灵与技能数据
+- 爬虫支持按技能和宠物分别配置全量更新或增量更新模式
 
 ### Changed
 - 数据库引擎支持按数据库文件名或版本号动态解析连接目标

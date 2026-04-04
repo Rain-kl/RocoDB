@@ -84,3 +84,4 @@ htmlcov/
 /tmp/
 /data/
 /crawler/settings.py
+/exports/

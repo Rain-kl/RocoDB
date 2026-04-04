@@ -8,6 +8,7 @@ from loguru import logger
 from crawler.items import PetItem
 from crawler.pipelines import dumps_json
 from database.engine import get_session
+from database.pet_dao import PetDAO
 from database.skill_dao import SkillDAO
 
 
@@ -20,14 +21,24 @@ class PetSpider(scrapy.Spider):
         super().__init__(*args, **kwargs)
         self._logged_first_detail = False
         self.missing_skill_names: set[str] = set()
+        self.crawl_mode = "full"
+        self.existing_pet_names: set[str] = set()
 
     async def start(self):
         self.skill_name_to_id: dict[str, int] = {}
         game_version = self.settings.get("GAME_VERSION", "0.1.0")
-        with get_session(game_version) as session:
-            self.skill_name_to_id = SkillDAO(session).get_name_to_id_map()
+        with get_session(game_version, must_exist=False) as session:
+            skill_dao = SkillDAO(session)
+            self.skill_name_to_id = skill_dao.get_name_to_id_map()
+            self.crawl_mode = self.settings.get("PET_CRAWL_MODE", "full").lower()
+            if self.crawl_mode == "incremental":
+                self.existing_pet_names = PetDAO(session).get_existing_names()
         if not self.skill_name_to_id:
             logger.warning("技能表为空，精灵技能字段将以空列表写入")
+        if self.crawl_mode == "incremental":
+            logger.info("精灵爬虫运行模式: 增量更新，数据库已存在 {} 个精灵", len(self.existing_pet_names))
+        else:
+            logger.info("精灵爬虫运行模式: 全量更新")
         async for request in super().start():
             yield request
 
@@ -44,8 +55,14 @@ class PetSpider(scrapy.Spider):
             logger.warning("精灵列表为空，停止精灵测试爬取")
             return
 
+        skipped_count = 0
         for pet_entry in pet_entries:
+            if self.crawl_mode == "incremental" and pet_entry["name"] in self.existing_pet_names:
+                skipped_count += 1
+                continue
             yield response.follow(pet_entry["url"], callback=self.parse_detail)
+        if self.crawl_mode == "incremental":
+            logger.info("精灵增量更新跳过 {} 条已存在记录，待抓取 {} 条", skipped_count, len(pet_entries) - skipped_count)
 
     def parse_detail(self, response: scrapy.http.Response):
         name_line = self._first_text(
@@ -73,12 +90,7 @@ class PetSpider(scrapy.Spider):
             if field_name:
                 stats[field_name] = stat_value
 
-        primary_attrs = [
-            self._normalize_attribute(value)
-            for value in self._normalize_text_list(
-                response.xpath('//div[contains(@class, "rocom_sprite_grament_attributes_text")]//p/text()').getall()
-            )
-        ]
+        primary_attrs = self._extract_primary_attrs(response)
         innate_skill_names = self._extract_skill_names(response, "精灵技能")
         bloodline_skill_names = self._extract_skill_names(response, "血脉技能")
         extended_skill_names = self._extract_skill_names(response, "可学技能石")
@@ -116,6 +128,20 @@ class PetSpider(scrapy.Spider):
             '//div[contains(@class, "rocom_sprite_skillName")]/text()'
         )
         return self._normalize_text_list(response.xpath(xpath).getall())
+
+    def _extract_primary_attrs(self, response: scrapy.http.Response) -> list[str]:
+        raw_attrs = [
+            self._normalize_attribute(value)
+            for value in self._normalize_text_list(
+                response.xpath('//div[contains(@class, "rocom_sprite_grament_attributes_text")]//p/text()').getall()
+            )
+        ]
+
+        deduped_attrs: list[str] = []
+        for attr in raw_attrs:
+            if attr not in deduped_attrs:
+                deduped_attrs.append(attr)
+        return deduped_attrs
 
     def _resolve_skill_ids(self, skill_names: list[str]) -> list[int]:
         resolved_skill_ids: list[int] = []

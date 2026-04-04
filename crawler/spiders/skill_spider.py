@@ -6,6 +6,8 @@ import scrapy
 from loguru import logger
 
 from crawler.items import SkillItem
+from database.engine import get_session
+from database.skill_dao import SkillDAO
 
 
 class SkillSpider(scrapy.Spider):
@@ -16,6 +18,20 @@ class SkillSpider(scrapy.Spider):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self._logged_first_detail = False
+        self.crawl_mode = "full"
+        self.existing_skill_names: set[str] = set()
+
+    async def start(self):
+        self.crawl_mode = self.settings.get("SKILL_CRAWL_MODE", "full").lower()
+        game_version = self.settings.get("GAME_VERSION", "0.1.0")
+        if self.crawl_mode == "incremental":
+            with get_session(game_version, must_exist=False) as session:
+                self.existing_skill_names = SkillDAO(session).get_existing_names()
+            logger.info("技能爬虫运行模式: 增量更新，数据库已存在 {} 个技能", len(self.existing_skill_names))
+        else:
+            logger.info("技能爬虫运行模式: 全量更新")
+        async for request in super().start():
+            yield request
 
     def parse(self, response: scrapy.http.Response):
         skill_entries: list[dict[str, str]] = []
@@ -30,8 +46,14 @@ class SkillSpider(scrapy.Spider):
             logger.warning("技能列表为空，停止技能测试爬取")
             return
 
+        skipped_count = 0
         for skill_entry in skill_entries:
+            if self.crawl_mode == "incremental" and skill_entry["name"] in self.existing_skill_names:
+                skipped_count += 1
+                continue
             yield response.follow(skill_entry["url"], callback=self.parse_detail)
+        if self.crawl_mode == "incremental":
+            logger.info("技能增量更新跳过 {} 条已存在记录，待抓取 {} 条", skipped_count, len(skill_entries) - skipped_count)
 
     def parse_detail(self, response: scrapy.http.Response):
         skill = response.xpath('//div[@class="rocom_skill_template_box"]/div[@class="rocom_skill_template_rightBox"]')[

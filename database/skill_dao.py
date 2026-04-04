@@ -36,6 +36,11 @@ class SkillDAO(BaseDAO[Skill]):
         stmt = select(Skill).where(Skill.name == name)
         return self.session.scalar(stmt)
 
+    def get_existing_names(self) -> set[str]:
+        """返回数据库中已有的技能名称集合。"""
+        rows = self.session.execute(select(Skill.name)).all()
+        return {name for (name,) in rows if name}
+
     def search(
         self,
         *,
@@ -85,3 +90,8 @@ class SkillDAO(BaseDAO[Skill]):
         """返回 {技能名: id} 映射，供 pet_spider 将技能名解析为 ID 使用。"""
         rows = self.session.execute(select(Skill.name, Skill.id)).all()
         return {name: skill_id for name, skill_id in rows}
+
+    def get_id_to_name_map(self) -> dict[int, str]:
+        """返回 {技能 id: 技能名} 映射，供导出或展示时反查使用。"""
+        rows = self.session.execute(select(Skill.id, Skill.name)).all()
+        return {skill_id: name for skill_id, name in rows}

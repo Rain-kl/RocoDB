@@ -4,10 +4,12 @@ Streamlit Web 界面
 
 from __future__ import annotations
 
+import csv
 import os
 from pathlib import Path
 import sys
 from typing import Any
+from datetime import datetime
 
 import orjson
 import streamlit as st
@@ -20,6 +22,7 @@ from models.pet import Pet
 from models.skill import Skill
 
 PAGE_SIZE = 100
+EXPORT_DIR = Path(__file__).parent / "exports"
 
 
 if __name__ == "__main__" and not streamlit.runtime.exists():
@@ -59,6 +62,73 @@ def _skill_to_row(skill: Skill) -> dict[str, Any]:
         "category": skill.category,
         "description": skill.description,
     }
+
+
+def _skill_ids_to_names(skill_ids: list[int], skill_id_to_name: dict[int, str]) -> str:
+    return " / ".join(skill_id_to_name.get(skill_id, f"未知技能({skill_id})") for skill_id in skill_ids)
+
+
+def _pet_to_export_row(pet: Pet, skill_id_to_name: dict[int, str]) -> dict[str, Any]:
+    primary_attrs = _loads_json_list(pet.primary_attrs)
+    innate_skill_ids = _loads_json_list(pet.innate_skills)
+    bloodline_skill_ids = _loads_json_list(pet.bloodline_skill)
+    extended_skill_ids = _loads_json_list(pet.extended_skills)
+    return {
+        "id": pet.id,
+        "name": pet.name,
+        "primary_attrs": " / ".join(primary_attrs),
+        "race_total": pet.race_total,
+        "hp": pet.hp,
+        "attack": pet.attack,
+        "magic_attack": pet.magic_attack,
+        "defense": pet.defense,
+        "magic_defense": pet.magic_defense,
+        "speed": pet.speed,
+        "trait": pet.trait,
+        "innate_skills": _skill_ids_to_names(innate_skill_ids, skill_id_to_name),
+        "bloodline_skill": _skill_ids_to_names(bloodline_skill_ids, skill_id_to_name),
+        "extended_skills": _skill_ids_to_names(extended_skill_ids, skill_id_to_name),
+    }
+
+
+def _write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fieldnames = list(rows[0].keys()) if rows else []
+    with path.open("w", encoding="utf-8-sig", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=fieldnames)
+        if fieldnames:
+            writer.writeheader()
+            writer.writerows(rows)
+
+
+def export_database(database: str, export_type: str) -> list[Path]:
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    exported_paths: list[Path] = []
+
+    with get_session(database) as session:
+        pet_dao = PetDAO(session)
+        skill_dao = SkillDAO(session)
+
+        skill_total = skill_dao.count()
+        pet_total = pet_dao.count()
+        skills = skill_dao.search(limit=max(skill_total, 1))
+        skill_rows = [_skill_to_row(skill) for skill in skills]
+        skill_id_to_name = skill_dao.get_id_to_name_map()
+
+        pets = pet_dao.search(limit=max(pet_total, 1))
+        pet_rows = [_pet_to_export_row(pet, skill_id_to_name) for pet in pets]
+
+    if export_type in {"pets", "all"}:
+        pet_path = EXPORT_DIR / f"{Path(database).stem}_pets_{timestamp}.csv"
+        _write_csv(pet_path, pet_rows)
+        exported_paths.append(pet_path)
+
+    if export_type in {"skills", "all"}:
+        skill_path = EXPORT_DIR / f"{Path(database).stem}_skills_{timestamp}.csv"
+        _write_csv(skill_path, skill_rows)
+        exported_paths.append(skill_path)
+
+    return exported_paths
 
 
 @st.cache_data(show_spinner=False)
@@ -179,6 +249,29 @@ def load_skill_detail(database: str, skill_id: int) -> dict[str, Any] | None:
     return _skill_to_row(skill)
 
 
+@st.dialog("导出数据")
+def export_dialog(database: str) -> None:
+    st.write("选择导出范围。导出会生成当前数据库的完整 CSV 文件，精灵技能字段会自动转换为技能名。")
+    export_type = st.radio(
+        "导出内容",
+        options=["pets", "skills", "all"],
+        format_func=lambda value: {
+            "pets": "仅导出精灵",
+            "skills": "仅导出技能",
+            "all": "全部导出",
+        }[value],
+        horizontal=True,
+    )
+    if st.button("开始导出", type="primary", width="stretch"):
+        exported_paths = export_database(database, export_type)
+        if not exported_paths:
+            st.warning("没有生成任何导出文件。")
+            return
+        st.success("导出完成。")
+        for path in exported_paths:
+            st.write(f"已导出: `{path}`")
+
+
 def render_app() -> None:
     st.set_page_config(page_title="RocoDB", page_icon="R", layout="wide")
     st.title("RocoDB 数据管理")
@@ -196,21 +289,25 @@ def render_app() -> None:
         "选择数据库",
         options=[item["key"] for item in database_options],
         format_func=lambda key: labels[key],
+        key="selected_database",
     )
     selected_meta = next(item for item in database_options if item["key"] == selected_db)
 
-    col1, col2, col3 = st.columns(3)
+    top_left, top_middle, top_right, top_action = st.columns([1, 1, 1, 1])
+    col1, col2, col3 = top_left, top_middle, top_right
     col1.metric("当前版本", selected_meta["version"])
     col2.metric("精灵数量", selected_meta["pet_count"])
     col3.metric("技能数量", selected_meta["skill_count"])
+    if top_action.button("导出数据", type="primary", width="stretch"):
+        export_dialog(selected_db)
 
     pets_tab, pet_detail_tab, skills_tab, skill_detail_tab = st.tabs(["精灵列表", "精灵详情", "技能列表", "技能详情"])
 
     with pets_tab:
         left, middle, right = st.columns(3)
-        pet_name = left.text_input("精灵名称搜索")
-        pet_attr = middle.text_input("主属性筛选")
-        min_race_total = right.number_input("最低种族值总和", min_value=0, value=0, step=10)
+        pet_name = left.text_input("精灵名称搜索", key="pet_name_search")
+        pet_attr = middle.text_input("主属性筛选", key="pet_attr_filter")
+        min_race_total = right.number_input("最低种族值总和", min_value=0, value=0, step=10, key="pet_min_race")
         pet_page = st.number_input("页码", min_value=1, value=1, step=1, key="pets_page")
 
         pet_result = load_pets(selected_db, pet_name.strip(), pet_attr.strip(), int(min_race_total), int(pet_page))
@@ -221,7 +318,7 @@ def render_app() -> None:
         st.dataframe(pet_result["items"], width="stretch", hide_index=True)
 
     with pet_detail_tab:
-        pet_id = st.number_input("输入精灵 ID", min_value=1, value=1, step=1)
+        pet_id = st.number_input("输入精灵 ID", min_value=1, value=1, step=1, key="pet_detail_id")
         pet_detail = load_pet_detail(selected_db, int(pet_id))
         if pet_detail is None:
             st.warning("未找到对应精灵。")
@@ -230,9 +327,9 @@ def render_app() -> None:
 
     with skills_tab:
         left, middle, right = st.columns(3)
-        skill_name = left.text_input("技能名称搜索")
-        skill_attr = middle.text_input("技能属性筛选")
-        skill_category = right.text_input("技能类别筛选")
+        skill_name = left.text_input("技能名称搜索", key="skill_name_search")
+        skill_attr = middle.text_input("技能属性筛选", key="skill_attr_filter")
+        skill_category = right.text_input("技能类别筛选", key="skill_category_filter")
         skill_page = st.number_input("页码", min_value=1, value=1, step=1, key="skills_page")
 
         skill_result = load_skills(
@@ -249,7 +346,7 @@ def render_app() -> None:
         st.dataframe(skill_result["items"], width="stretch", hide_index=True)
 
     with skill_detail_tab:
-        skill_id = st.number_input("输入技能 ID", min_value=1, value=1, step=1)
+        skill_id = st.number_input("输入技能 ID", min_value=1, value=1, step=1, key="skill_detail_id")
         skill_detail = load_skill_detail(selected_db, int(skill_id))
         if skill_detail is None:
             st.warning("未找到对应技能。")

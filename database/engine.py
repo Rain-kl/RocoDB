@@ -61,14 +61,18 @@ def list_databases() -> list[DatabaseInfo]:
     return databases
 
 
-def resolve_database_path(database: str) -> Path:
+def resolve_database_path(database: str, *, must_exist: bool = True) -> Path:
     """将数据库文件名或版本号解析为实际路径。"""
     candidate = _DB_DIR / database
     if candidate.exists():
         return candidate
+    if not must_exist and candidate.suffix == ".db":
+        return candidate
 
     versioned = _DB_DIR / f"roco_v{database}.db"
     if versioned.exists():
+        return versioned
+    if not must_exist:
         return versioned
 
     raise FileNotFoundError(f"未找到数据库: {database}")
@@ -81,9 +85,9 @@ def _build_engine(db_path: Path) -> Engine:
     return engine
 
 
-def get_session_factory(database: str) -> sessionmaker[Session]:
+def get_session_factory(database: str, *, must_exist: bool = True) -> sessionmaker[Session]:
     """返回指定数据库的 SessionFactory（懒建立，带缓存）。"""
-    db_path = resolve_database_path(database)
+    db_path = resolve_database_path(database, must_exist=must_exist)
     cache_key = str(db_path.resolve())
     if cache_key not in _session_factories:
         engine = _build_engine(db_path)
@@ -92,7 +96,7 @@ def get_session_factory(database: str) -> sessionmaker[Session]:
 
 
 @contextmanager
-def get_session(database: str) -> Generator[Session, None, None]:
+def get_session(database: str, *, must_exist: bool = True) -> Generator[Session, None, None]:
     """提供带自动提交/回滚的数据库会话上下文。
 
     用法::
@@ -101,7 +105,7 @@ def get_session(database: str) -> Generator[Session, None, None]:
             pet_dao = PetDAO(session)
             pet = pet_dao.get(1)
     """
-    factory = get_session_factory(database)
+    factory = get_session_factory(database, must_exist=must_exist)
     session: Session = factory()
     try:
         yield session

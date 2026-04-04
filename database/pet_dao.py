@@ -34,6 +34,11 @@ class PetDAO(BaseDAO[Pet]):
         stmt = select(Pet).where(Pet.name == name)
         return self.session.scalar(stmt)
 
+    def get_existing_names(self) -> set[str]:
+        """返回数据库中已有的精灵名称集合。"""
+        rows = self.session.execute(select(Pet.name)).all()
+        return {name for (name,) in rows if name}
+
     def search(
         self,
         *,

@@ -32,6 +32,8 @@ RETRY_HTTP_CODES = [500, 502, 503, 504, 522, 524, 408, 429, 567]
 
 GAME_VERSION = "0.1.0"
 PROXY_URL = ""
+SKILL_CRAWL_MODE = "incremental"
+PET_CRAWL_MODE = "full"
 
 # Disable cookies (enabled by default)
 #COOKIES_ENABLED = False

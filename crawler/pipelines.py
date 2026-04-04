@@ -45,7 +45,7 @@ class DatabasePipeline:
         return pipeline
 
     def open_spider(self, spider=None) -> None:
-        self.session_context = get_session(self.game_version)
+        self.session_context = get_session(self.game_version, must_exist=False)
         self.session = self.session_context.__enter__()
         self.skill_dao = SkillDAO(self.session)
         self.pet_dao = PetDAO(self.session)
